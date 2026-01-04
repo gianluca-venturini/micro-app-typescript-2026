@@ -1,0 +1,74 @@
+# Micro App TypeScript
+
+A minimal TypeScript skeleton app with modern tooling.
+
+## Frameworks & Libraries
+
+- **Runtime**: Node.js 24+
+- **Package Manager**: pnpm
+- **Bundler**: Vite 7
+- **Language**: TypeScript 5.9
+- **Frontend**: React 19
+- **Styling**: Tailwind CSS 4
+- **UI Components**: shadcn/ui
+- **API Layer**: tRPC 11
+- **Schema Validation**: Zod 4
+- **Server**: Express 5
+
+## Project Structure
+
+```
+├── server/
+│   └── index.ts        # tRPC server with Express
+├── src/
+│   ├── components/ui/  # shadcn/ui components
+│   ├── lib/
+│   │   ├── trpc.ts     # tRPC client
+│   │   └── utils.ts    # Utility functions
+│   ├── App.tsx         # Main React component
+│   ├── main.tsx        # React entry point
+│   └── index.css       # Tailwind styles
+└── index.html          # HTML entry point
+```
+
+## How to Run
+
+### Install dependencies
+
+```bash
+pnpm install
+```
+
+### Development (runs both server and client)
+
+```bash
+pnpm dev
+```
+
+This starts:
+- **Server**: http://localhost:3000 (tRPC API)
+- **Client**: http://localhost:5173 (Vite dev server)
+
+### Run server only
+
+```bash
+pnpm dev:server
+```
+
+### Run client only
+
+```bash
+pnpm dev:client
+```
+
+### Build for production
+
+```bash
+pnpm build
+```
+
+### Preview production build
+
+```bash
+pnpm preview
+```
