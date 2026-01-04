@@ -72,3 +72,20 @@ pnpm build
 ```bash
 pnpm preview
 ```
+
+## Adding shadcn/ui Components
+
+shadcn/ui components are added via CLI and copied into your project (not installed as dependencies). This gives you full control to customize them.
+
+```bash
+# Add a single component
+pnpm dlx shadcn@latest add button
+
+# Add multiple components
+pnpm dlx shadcn@latest add card input dialog
+
+# Browse available components
+pnpm dlx shadcn@latest add
+```
+
+Components are placed in `src/components/ui/`. See https://ui.shadcn.com/docs/components for the full list.
