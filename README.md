@@ -12,6 +12,7 @@ A minimal TypeScript skeleton app with modern tooling.
 - **Styling**: Tailwind CSS 4
 - **UI Components**: shadcn/ui
 - **API Layer**: tRPC 11
+- **AI**: Vercel AI SDK + Google Gemini
 - **Schema Validation**: Zod 4
 - **Server**: Express 5
 
@@ -30,6 +31,22 @@ A minimal TypeScript skeleton app with modern tooling.
 │   └── index.css       # Tailwind styles
 └── index.html          # HTML entry point
 ```
+
+## Environment Variables
+
+This app uses the [Vercel AI SDK](https://sdk.vercel.ai/) with Google Gemini. Copy the example env file and add your API key:
+
+```bash
+cp .env.example .env
+```
+
+Then edit `.env` and replace with your actual key:
+
+```
+GOOGLE_GENERATIVE_AI_API_KEY=your_actual_api_key
+```
+
+Get an API key from [Google AI Studio](https://aistudio.google.com/apikey).
 
 ## How to Run
 

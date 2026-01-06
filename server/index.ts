@@ -1,3 +1,4 @@
+import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import { initTRPC } from "@trpc/server";
@@ -5,6 +6,8 @@ import {
   createExpressMiddleware,
 } from "@trpc/server/adapters/express";
 import { z } from "zod";
+import { generateText } from "ai";
+import { google } from "@ai-sdk/google";
 
 const t = initTRPC.create();
 
@@ -12,12 +15,14 @@ const publicProcedure = t.procedure;
 const router = t.router;
 
 const appRouter = router({
-  hello: publicProcedure
-    .input(z.object({ name: z.string().optional() }))
-    .query(({ input }) => {
-      return {
-        greeting: `Hello, ${input.name ?? "World"}!`,
-      };
+  writePoem: publicProcedure
+    .input(z.object({ topic: z.string() }))
+    .mutation(async ({ input }) => {
+      const { text } = await generateText({
+        model: google("gemini-2.0-flash"),
+        prompt: `Write a short, creative poem (4-6 lines) about: ${input.topic}. Only respond with the poem itself, no titles or explanations.`,
+      });
+      return { poem: text };
     }),
 });
 
