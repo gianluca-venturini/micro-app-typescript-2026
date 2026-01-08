@@ -24,6 +24,42 @@ const appRouter = router({
       });
       return { poem: text };
     }),
+  explainTopic: publicProcedure
+    .input(
+      z.object({
+        topic: z.string(),
+        persona: z.enum([
+          "5yo",
+          "teenager",
+          "masters",
+          "phd",
+        ]),
+        useThinking: z.boolean(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const personaPrompts = {
+        "5yo": "Explain this to a 5-year-old child using very simple words, fun comparisons, and maybe use an example they can relate to from their daily life:",
+        "teenager": "Explain this to a teenager using modern language, relatable examples from school or daily life, and make it engaging:",
+        "masters": "Explain this to someone with a Master's degree in the subject. Include technical details, theoretical frameworks, and advanced concepts:",
+        "phd": "Explain this to a PhD-level expert in the subject. Use highly technical terminology, discuss latest research, theoretical nuances, and complex interdisciplinary connections:",
+      };
+
+      const prompt = `${personaPrompts[input.persona]} ${input.topic}`;
+
+      const { text } = await generateText({
+        model: google("gemini-2.0-flash", {
+          thinkingConfig: input.useThinking
+            ? {
+                thinkingBehavior: "extended",
+              }
+            : undefined,
+        }),
+        prompt,
+      });
+
+      return { explanation: text };
+    }),
 });
 
 export type AppRouter = typeof appRouter;
