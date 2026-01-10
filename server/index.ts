@@ -2,11 +2,9 @@ import "dotenv/config";
 import express from "express";
 import cors from "cors";
 import { initTRPC } from "@trpc/server";
-import {
-  createExpressMiddleware,
-} from "@trpc/server/adapters/express";
+import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { z } from "zod";
-import { generateText } from "ai";
+import { streamText } from "ai";
 import { google } from "@ai-sdk/google";
 
 const t = initTRPC.create();
@@ -17,12 +15,15 @@ const router = t.router;
 const appRouter = router({
   writePoem: publicProcedure
     .input(z.object({ topic: z.string() }))
-    .mutation(async ({ input }) => {
-      const { text } = await generateText({
+    .mutation(async function* ({ input }) {
+      const result = streamText({
         model: google("gemini-2.0-flash"),
         prompt: `Write a short, creative poem (4-6 lines) about: ${input.topic}. Only respond with the poem itself, no titles or explanations.`,
       });
-      return { poem: text };
+
+      for await (const chunk of result.textStream) {
+        yield chunk;
+      }
     }),
 });
 

@@ -10,9 +10,12 @@ export default function App() {
   async function generatePoem() {
     if (!topic.trim()) return;
     setLoading(true);
+    setPoem("");
     try {
-      const result = await trpc.writePoem.mutate({ topic });
-      setPoem(result.poem);
+      const stream = await trpc.writePoem.mutate({ topic });
+      for await (const chunk of stream) {
+        setPoem((prev) => (prev ?? "") + chunk);
+      }
     } catch (error) {
       console.error("Failed to generate poem:", error);
       setPoem("Error generating poem");
