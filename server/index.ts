@@ -4,9 +4,7 @@ import cors from "cors";
 import { initTRPC } from "@trpc/server";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { z } from "zod";
-import { streamText } from "ai";
-import { google } from "@ai-sdk/google";
-import { savePoem, getPoems } from "./db.js";
+import { saveTweet, getTweets, getTweetById, incrementStat, incrementViews } from "./db.js";
 
 const t = initTRPC.create();
 
@@ -14,28 +12,44 @@ const publicProcedure = t.procedure;
 const router = t.router;
 
 const appRouter = router({
-  writePoem: publicProcedure
-    .input(z.object({ topic: z.string() }))
-    .mutation(async function* ({ input }) {
-      const result = streamText({
-        model: google("gemini-2.0-flash"),
-        prompt: `Write a short, creative poem (4-6 lines) about: ${input.topic}. Only respond with the poem itself, no titles or explanations.`,
-      });
-
-      for await (const chunk of result.textStream) {
-        yield chunk;
-      }
-    }),
-
-  savePoem: publicProcedure
-    .input(z.object({ topic: z.string(), poem: z.string() }))
+  createTweet: publicProcedure
+    .input(z.object({ 
+      username: z.string(), 
+      content: z.string(),
+      replyToId: z.number().optional()
+    }))
     .mutation(({ input }) => {
-      return savePoem(input.topic, input.poem);
+      return saveTweet(input.username, input.content, input.replyToId);
     }),
 
-  getPoems: publicProcedure.query(() => {
-    return getPoems();
+  getTweets: publicProcedure.query(() => {
+    return getTweets();
   }),
+
+  getTweet: publicProcedure
+    .input(z.object({ tweetId: z.number() }))
+    .query(({ input }) => {
+      return getTweetById(input.tweetId);
+    }),
+
+  likeTweet: publicProcedure
+    .input(z.object({ tweetId: z.number() }))
+    .mutation(({ input }) => {
+      return incrementStat(input.tweetId, "likes");
+    }),
+
+  retweetTweet: publicProcedure
+    .input(z.object({ tweetId: z.number() }))
+    .mutation(({ input }) => {
+      return incrementStat(input.tweetId, "retweets");
+    }),
+
+  trackViews: publicProcedure
+    .input(z.object({ tweetIds: z.array(z.number()) }))
+    .mutation(({ input }) => {
+      incrementViews(input.tweetIds);
+      return { success: true };
+    }),
 });
 
 export type AppRouter = typeof appRouter;
