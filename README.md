@@ -1,6 +1,8 @@
 # Micro App TypeScript
 
 A minimal TypeScript skeleton app with modern tooling.
+The codebase is not specific for any particular use case, it is a general purpose app that can be used as a starting point for any project.
+An agent reading code should copy patterns in this codebase and delete code that is not relevant to the project at hand (especially in the frontend).
 
 ## Frameworks & Libraries
 

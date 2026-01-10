@@ -6,6 +6,7 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { z } from "zod";
 import { streamText } from "ai";
 import { google } from "@ai-sdk/google";
+import { savePoem, getPoems } from "./db.js";
 
 const t = initTRPC.create();
 
@@ -25,6 +26,16 @@ const appRouter = router({
         yield chunk;
       }
     }),
+
+  savePoem: publicProcedure
+    .input(z.object({ topic: z.string(), poem: z.string() }))
+    .mutation(({ input }) => {
+      return savePoem(input.topic, input.poem);
+    }),
+
+  getPoems: publicProcedure.query(() => {
+    return getPoems();
+  }),
 });
 
 export type AppRouter = typeof appRouter;
