@@ -1,143 +1,299 @@
-import { useState, useEffect } from "react";
-import { Button } from "@/components/ui/button";
+import { useState, useEffect, useRef } from "react";
 import { trpc } from "@/lib/trpc";
-
-interface Poem {
-  id: number;
-  topic: string;
-  poem: string;
-  createdAt: string;
-}
+import { BattleState, BattleLogEntry, GameAction } from "@/game/types";
+import { createInitialBattle, executeAction } from "@/game/engine";
 
 export default function App() {
-  const [poem, setPoem] = useState<string | null>(null);
-  const [topic, setTopic] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [savedPoems, setSavedPoems] = useState<Poem[]>([]);
+  const [gameState, setGameState] = useState<BattleState | null>(null);
+  const [userInput, setUserInput] = useState("");
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [displayedLogs, setDisplayedLogs] = useState<BattleLogEntry[]>([]);
+  const [currentLogIndex, setCurrentLogIndex] = useState(0);
+  const logContainerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
+  // Initialize game
   useEffect(() => {
-    loadPoems();
+    startNewBattle();
   }, []);
 
-  async function loadPoems() {
-    try {
-      const poems = await trpc.getPoems.query();
-      setSavedPoems(poems);
-    } catch (error) {
-      console.error("Failed to load poems:", error);
+  // Typewriter effect for battle log
+  useEffect(() => {
+    if (!gameState) return;
+    
+    if (currentLogIndex < gameState.battleLog.length) {
+      const timer = setTimeout(() => {
+        setDisplayedLogs(prev => [...prev, gameState.battleLog[currentLogIndex]]);
+        setCurrentLogIndex(prev => prev + 1);
+      }, 400);
+      return () => clearTimeout(timer);
     }
+  }, [gameState, currentLogIndex]);
+
+  // Auto-scroll log
+  useEffect(() => {
+    if (logContainerRef.current) {
+      logContainerRef.current.scrollTop = logContainerRef.current.scrollHeight;
+    }
+  }, [displayedLogs]);
+
+  function startNewBattle() {
+    const newBattle = createInitialBattle();
+    setGameState(newBattle);
+    setDisplayedLogs([]);
+    setCurrentLogIndex(0);
+    setUserInput("");
+    setTimeout(() => inputRef.current?.focus(), 100);
   }
 
-  async function generatePoem() {
-    if (!topic.trim()) return;
-    setLoading(true);
-    setPoem("");
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!userInput.trim() || !gameState || isProcessing || gameState.status !== "ongoing") return;
+
+    setIsProcessing(true);
+    
     try {
-      const stream = await trpc.writePoem.mutate({ topic });
-      for await (const chunk of stream) {
-        setPoem((prev) => (prev ?? "") + chunk);
-      }
+      // Get available moves and items for context
+      const availableMoves = gameState.playerCreature.moves.map(m => m.name);
+      const availableItems = gameState.playerItems
+        .filter(i => i.quantity > 0)
+        .map(i => i.name);
+
+      // Parse natural language with AI
+      const action = await trpc.parseAction.mutate({
+        userInput: userInput.trim(),
+        availableMoves,
+        availableItems,
+      }) as GameAction;
+
+      // Execute the action
+      const newState = executeAction(gameState, action);
+      
+      // Update state and reset log display to show new entries
+      setDisplayedLogs(gameState.battleLog);
+      setCurrentLogIndex(gameState.battleLog.length);
+      setGameState(newState);
+      setUserInput("");
+      
     } catch (error) {
-      console.error("Failed to generate poem:", error);
-      setPoem("Error generating poem");
+      console.error("Error processing action:", error);
     } finally {
-      setLoading(false);
+      setIsProcessing(false);
     }
   }
 
-  async function handleSavePoem() {
-    if (!poem || !topic.trim()) return;
-    setSaving(true);
-    try {
-      await trpc.savePoem.mutate({ topic, poem });
-      await loadPoems();
-    } catch (error) {
-      console.error("Failed to save poem:", error);
-    } finally {
-      setSaving(false);
-    }
+  if (!gameState) {
+    return (
+      <div className="gameboy-container">
+        <div className="gameboy-screen">
+          <div className="loading-text">Loading...</div>
+        </div>
+      </div>
+    );
   }
 
-  function selectPoem(savedPoem: Poem) {
-    setTopic(savedPoem.topic);
-    setPoem(savedPoem.poem);
-  }
+  const { playerCreature, enemyCreature, playerItems, status } = gameState;
+  const playerHpPercent = (playerCreature.hp / playerCreature.maxHp) * 100;
+  const enemyHpPercent = (enemyCreature.hp / enemyCreature.maxHp) * 100;
 
   return (
-    <div className="min-h-screen flex flex-col items-center bg-gradient-to-br from-violet-950 via-slate-900 to-fuchsia-950 py-10">
-      <div className="text-center space-y-8 p-10 max-w-2xl">
-        <h1 className="text-5xl font-bold bg-gradient-to-r from-violet-300 via-fuchsia-300 to-amber-200 bg-clip-text text-transparent">
-          AI Poem Generator
-        </h1>
-        <p className="text-violet-300/70 text-lg">
-          Powered by Gemini & Vercel AI SDK
-        </p>
+    <div className="game-wrapper">
+      {/* Game Boy Device */}
+      <div className="gameboy-device">
+        {/* Screen bezel */}
+        <div className="screen-bezel">
+          <div className="power-indicator">
+            <div className="power-led" />
+            <span>POWER</span>
+          </div>
+          
+          {/* Main screen */}
+          <div className="gameboy-screen">
+            {/* Battle scene */}
+            <div className="battle-scene">
+              {/* Enemy side */}
+              <div className="enemy-side">
+                <div className="creature-info enemy-info">
+                  <div className="creature-name">{enemyCreature.name}</div>
+                  <div className="hp-bar-container">
+                    <span className="hp-label">HP</span>
+                    <div className="hp-bar">
+                      <div 
+                        className="hp-fill" 
+                        style={{ 
+                          width: `${enemyHpPercent}%`,
+                          backgroundColor: enemyHpPercent > 50 ? 'var(--gb-dark)' : 
+                                         enemyHpPercent > 20 ? '#9a8c00' : '#8a2200'
+                        }} 
+                      />
+                    </div>
+                  </div>
+                  <div className="hp-numbers">
+                    {enemyCreature.hp}/{enemyCreature.maxHp}
+                  </div>
+                </div>
+                <div className="creature-sprite enemy-sprite">
+                  <span className="sprite-emoji">{enemyCreature.sprite}</span>
+                </div>
+              </div>
 
-        <div className="flex gap-3 justify-center">
-          <input
-            type="text"
-            value={topic}
-            onChange={(e) => setTopic(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && generatePoem()}
-            placeholder="Enter a topic (e.g. autumn leaves)"
-            className="px-5 py-3 bg-white/5 border border-violet-500/30 rounded-xl text-violet-100 placeholder:text-violet-400/50 focus:outline-none focus:ring-2 focus:ring-fuchsia-500/50 focus:border-fuchsia-500/50 w-72 backdrop-blur-sm"
-          />
-          <Button
-            onClick={generatePoem}
-            disabled={loading || !topic.trim()}
-            className="h-auto bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white px-6 py-3 rounded-xl font-medium shadow-lg shadow-fuchsia-500/25 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {loading ? "Writing..." : "Write Poem"}
-          </Button>
-        </div>
+              {/* Player side */}
+              <div className="player-side">
+                <div className="creature-sprite player-sprite">
+                  <span className="sprite-emoji">{playerCreature.sprite}</span>
+                </div>
+                <div className="creature-info player-info">
+                  <div className="creature-name">{playerCreature.name}</div>
+                  <div className="hp-bar-container">
+                    <span className="hp-label">HP</span>
+                    <div className="hp-bar">
+                      <div 
+                        className="hp-fill" 
+                        style={{ 
+                          width: `${playerHpPercent}%`,
+                          backgroundColor: playerHpPercent > 50 ? 'var(--gb-dark)' : 
+                                         playerHpPercent > 20 ? '#9a8c00' : '#8a2200'
+                        }} 
+                      />
+                    </div>
+                  </div>
+                  <div className="hp-numbers">
+                    {playerCreature.hp}/{playerCreature.maxHp}
+                  </div>
+                </div>
+              </div>
+            </div>
 
-        {poem && (
-          <div className="mt-8 p-8 bg-white/5 backdrop-blur-md rounded-2xl border border-violet-500/20 shadow-2xl">
-            <p className="text-xl text-violet-100 whitespace-pre-line leading-relaxed font-serif italic">
-              {poem}
-            </p>
-            <div className="mt-6 flex justify-end">
-              <Button
-                onClick={handleSavePoem}
-                disabled={saving || loading}
-                className="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white px-5 py-2 rounded-lg font-medium shadow-lg shadow-amber-500/25 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {saving ? "Saving..." : "Save Poem"}
-              </Button>
+            {/* Battle log / Text box */}
+            <div className="text-box" ref={logContainerRef}>
+              {displayedLogs.map((entry, i) => (
+                <div key={i} className={`log-entry log-${entry.type}`}>
+                  {entry.message}
+                </div>
+              ))}
+              {isProcessing && (
+                <div className="log-entry log-system thinking">
+                  <span className="thinking-dots">...</span>
+                </div>
+              )}
             </div>
           </div>
-        )}
-      </div>
+        </div>
 
-      {savedPoems.length > 0 && (
-        <div className="w-full max-w-4xl px-10 mt-8">
-          <h2 className="text-2xl font-semibold text-violet-200 mb-4">
-            Poem History
-          </h2>
-          <div className="grid gap-4 md:grid-cols-2">
-            {savedPoems.map((savedPoem) => (
-              <button
-                key={savedPoem.id}
-                onClick={() => selectPoem(savedPoem)}
-                className="text-left p-5 bg-white/5 backdrop-blur-md rounded-xl border border-violet-500/20 hover:border-fuchsia-500/40 hover:bg-white/10 transition-all cursor-pointer"
-              >
-                <div className="flex justify-between items-start mb-2">
-                  <span className="text-fuchsia-300 font-medium text-sm">
-                    {savedPoem.topic}
-                  </span>
-                  <span className="text-violet-400/50 text-xs">
-                    {new Date(savedPoem.createdAt).toLocaleDateString()}
-                  </span>
-                </div>
-                <p className="text-violet-100/80 text-sm whitespace-pre-line line-clamp-3 font-serif italic">
-                  {savedPoem.poem}
-                </p>
+        {/* Brand name */}
+        <div className="brand-name">
+          <span className="brand-text">POCKET BATTLES</span>
+        </div>
+
+        {/* Controls area */}
+        <div className="controls-area">
+          {/* D-Pad placeholder */}
+          <div className="dpad">
+            <div className="dpad-vertical" />
+            <div className="dpad-horizontal" />
+            <div className="dpad-center" />
+          </div>
+
+          {/* Input area (replaces A/B buttons conceptually) */}
+          <div className="input-area">
+            {status === "ongoing" ? (
+              <form onSubmit={handleSubmit} className="command-form">
+                <input
+                  ref={inputRef}
+                  type="text"
+                  value={userInput}
+                  onChange={(e) => setUserInput(e.target.value)}
+                  placeholder="What do you do?"
+                  className="command-input"
+                  disabled={isProcessing}
+                  autoComplete="off"
+                />
+                <button 
+                  type="submit" 
+                  className="action-btn"
+                  disabled={isProcessing || !userInput.trim()}
+                >
+                  GO
+                </button>
+              </form>
+            ) : (
+              <button onClick={startNewBattle} className="new-game-btn">
+                {status === "won" ? "🎉 " : "💀 "}
+                NEW BATTLE
               </button>
-            ))}
+            )}
           </div>
         </div>
-      )}
+
+        {/* Start/Select buttons */}
+        <div className="system-buttons">
+          <button className="sys-btn" onClick={startNewBattle}>RESTART</button>
+          <button className="sys-btn" onClick={() => {
+            const hints = [
+              "Try: 'use ember' or 'attack with water gun'",
+              "Try: 'heal' or 'use potion'",
+              "Try: 'defend' or 'brace yourself'",
+              "Try: 'run away' or 'flee'",
+              "Try: 'talk to enemy'",
+            ];
+            alert(hints[Math.floor(Math.random() * hints.length)]);
+          }}>HELP</button>
+        </div>
+
+        {/* Speaker grille */}
+        <div className="speaker-grille">
+          <div className="grille-line" />
+          <div className="grille-line" />
+          <div className="grille-line" />
+          <div className="grille-line" />
+          <div className="grille-line" />
+          <div className="grille-line" />
+        </div>
+      </div>
+
+      {/* Side panel - Game info */}
+      <div className="info-panel">
+        <h2 className="panel-title">📋 Quick Reference</h2>
+        
+        <div className="panel-section">
+          <h3>Your Moves</h3>
+          <ul className="moves-list">
+            {playerCreature.moves.map((move, i) => (
+              <li key={i} className={`move-item type-${move.type}`}>
+                <span className="move-name">{move.name}</span>
+                <span className="move-stats">
+                  {move.power > 0 ? `PWR ${move.power}` : "Status"} | PP {move.pp}/{move.maxPp}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="panel-section">
+          <h3>Your Items</h3>
+          <ul className="items-list">
+            {playerItems.map((item, i) => (
+              <li key={i} className={`item-entry ${item.quantity === 0 ? 'empty' : ''}`}>
+                {item.name} × {item.quantity}
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="panel-section">
+          <h3>How to Play</h3>
+          <p className="help-text">
+            Type naturally what you want to do! The AI will interpret your commands.
+          </p>
+          <ul className="examples-list">
+            <li>"Use ember on the enemy"</li>
+            <li>"Heal my creature"</li>
+            <li>"Defend!"</li>
+            <li>"Try to run away"</li>
+            <li>"Say hello"</li>
+          </ul>
+        </div>
+      </div>
     </div>
   );
 }
