@@ -1,143 +1,203 @@
-import { useState, useEffect } from "react";
-import { Button } from "@/components/ui/button";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { trpc } from "@/lib/trpc";
 
-interface Poem {
+interface Artwork {
   id: number;
-  topic: string;
-  poem: string;
+  prompt: string;
+  art: string;
+  x: number;
+  y: number;
   createdAt: string;
 }
 
+interface PendingSpot {
+  x: number;
+  y: number;
+}
+
 export default function App() {
-  const [poem, setPoem] = useState<string | null>(null);
-  const [topic, setTopic] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [savedPoems, setSavedPoems] = useState<Poem[]>([]);
+  const [artworks, setArtworks] = useState<Artwork[]>([]);
+  const [pendingSpot, setPendingSpot] = useState<PendingSpot | null>(null);
+  const [prompt, setPrompt] = useState("");
+  const [generating, setGenerating] = useState<PendingSpot | null>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    loadPoems();
+    loadArtworks();
   }, []);
 
-  async function loadPoems() {
+  // Auto-focus input when prompt dialog opens
+  useEffect(() => {
+    if (pendingSpot && inputRef.current) {
+      inputRef.current.focus();
+    }
+  }, [pendingSpot]);
+
+  async function loadArtworks() {
     try {
-      const poems = await trpc.getPoems.query();
-      setSavedPoems(poems);
+      const data = await trpc.getArtworks.query();
+      setArtworks(data);
     } catch (error) {
-      console.error("Failed to load poems:", error);
+      console.error("Failed to load artworks:", error);
     }
   }
 
-  async function generatePoem() {
-    if (!topic.trim()) return;
-    setLoading(true);
-    setPoem("");
+  const handleCanvasClick = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      // Don't trigger if clicking on an artwork or the dialog
+      if ((e.target as HTMLElement).closest("[data-artwork]")) return;
+      if ((e.target as HTMLElement).closest("[data-dialog]")) return;
+      if (generating) return;
+
+      const rect = canvasRef.current!.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+
+      setPendingSpot({ x, y });
+      setPrompt("");
+    },
+    [generating]
+  );
+
+  async function handleGenerate() {
+    if (!prompt.trim() || !pendingSpot) return;
+
+    const spot = { ...pendingSpot };
+    setPendingSpot(null);
+    setGenerating(spot);
+
     try {
-      const stream = await trpc.writePoem.mutate({ topic });
-      for await (const chunk of stream) {
-        setPoem((prev) => (prev ?? "") + chunk);
-      }
+      const art = await trpc.generateArt.mutate({ prompt });
+      const saved = await trpc.saveArtwork.mutate({
+        prompt,
+        art,
+        x: spot.x,
+        y: spot.y,
+      });
+      setArtworks((prev) => [...prev, saved]);
     } catch (error) {
-      console.error("Failed to generate poem:", error);
-      setPoem("Error generating poem");
+      console.error("Failed to generate art:", error);
     } finally {
-      setLoading(false);
+      setGenerating(null);
     }
   }
 
-  async function handleSavePoem() {
-    if (!poem || !topic.trim()) return;
-    setSaving(true);
-    try {
-      await trpc.savePoem.mutate({ topic, poem });
-      await loadPoems();
-    } catch (error) {
-      console.error("Failed to save poem:", error);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  function selectPoem(savedPoem: Poem) {
-    setTopic(savedPoem.topic);
-    setPoem(savedPoem.poem);
+  function handleCancel() {
+    setPendingSpot(null);
+    setPrompt("");
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center bg-gradient-to-br from-violet-950 via-slate-900 to-fuchsia-950 py-10">
-      <div className="text-center space-y-8 p-10 max-w-2xl">
-        <h1 className="text-5xl font-bold bg-gradient-to-r from-violet-300 via-fuchsia-300 to-amber-200 bg-clip-text text-transparent">
-          AI Poem Generator
+    <div className="h-screen w-screen flex flex-col bg-gray-950 overflow-hidden">
+      {/* Header */}
+      <div className="flex-none flex items-center justify-between px-6 py-3 bg-black/80 border-b border-green-500/20 z-20">
+        <h1 className="text-xl font-bold bg-gradient-to-r from-green-400 via-emerald-300 to-cyan-400 bg-clip-text text-transparent font-mono">
+          ASCII Art Canvas
         </h1>
-        <p className="text-violet-300/70 text-lg">
-          Powered by Gemini & Vercel AI SDK
+        <p className="text-green-500/50 text-sm font-mono">
+          Click anywhere on the canvas to place art
         </p>
+      </div>
 
-        <div className="flex gap-3 justify-center">
-          <input
-            type="text"
-            value={topic}
-            onChange={(e) => setTopic(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && generatePoem()}
-            placeholder="Enter a topic (e.g. autumn leaves)"
-            className="px-5 py-3 bg-white/5 border border-violet-500/30 rounded-xl text-violet-100 placeholder:text-violet-400/50 focus:outline-none focus:ring-2 focus:ring-fuchsia-500/50 focus:border-fuchsia-500/50 w-72 backdrop-blur-sm"
-          />
-          <Button
-            onClick={generatePoem}
-            disabled={loading || !topic.trim()}
-            className="h-auto bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white px-6 py-3 rounded-xl font-medium shadow-lg shadow-fuchsia-500/25 disabled:opacity-50 disabled:cursor-not-allowed"
+      {/* Canvas (fills remaining window space) */}
+      <div
+        ref={canvasRef}
+        onClick={handleCanvasClick}
+        className="flex-1 relative overflow-hidden cursor-crosshair"
+      >
+        {/* Grid dots background */}
+        <div
+          className="absolute inset-0 opacity-20"
+          style={{
+            backgroundImage:
+              "radial-gradient(circle, rgba(34,197,94,0.3) 1px, transparent 1px)",
+            backgroundSize: "40px 40px",
+          }}
+        />
+
+        {/* Placed artworks */}
+        {artworks.map((artwork) => (
+          <div
+            key={artwork.id}
+            data-artwork
+            className="absolute group"
+            style={{ left: artwork.x, top: artwork.y }}
           >
-            {loading ? "Writing..." : "Write Poem"}
-          </Button>
-        </div>
+            <div className="relative">
+              {/* Label */}
+              <div className="absolute -top-5 left-0 text-[10px] text-cyan-400/70 font-mono opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+                {artwork.prompt}
+              </div>
+              <pre className="text-green-400 font-mono text-[11px] leading-[1.15] whitespace-pre select-none pointer-events-none">
+                {artwork.art}
+              </pre>
+            </div>
+          </div>
+        ))}
 
-        {poem && (
-          <div className="mt-8 p-8 bg-white/5 backdrop-blur-md rounded-2xl border border-violet-500/20 shadow-2xl">
-            <p className="text-xl text-violet-100 whitespace-pre-line leading-relaxed font-serif italic">
-              {poem}
-            </p>
-            <div className="mt-6 flex justify-end">
-              <Button
-                onClick={handleSavePoem}
-                disabled={saving || loading}
-                className="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white px-5 py-2 rounded-lg font-medium shadow-lg shadow-amber-500/25 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {saving ? "Saving..." : "Save Poem"}
-              </Button>
+        {/* Generating spinner at spot */}
+        {generating && (
+          <div
+            className="absolute"
+            style={{ left: generating.x, top: generating.y }}
+          >
+            <div className="flex items-center gap-2 px-3 py-2 bg-black/80 border border-green-500/40 rounded-lg backdrop-blur-sm">
+              <span className="text-green-400 font-mono text-sm animate-pulse">
+                █
+              </span>
+              <span className="text-green-400 font-mono text-xs">
+                Generating...
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Prompt dialog */}
+        {pendingSpot && (
+          <div
+            data-dialog
+            className="absolute z-50 -translate-x-1/2 -translate-y-1/2"
+            style={{
+              left: pendingSpot.x,
+              top: pendingSpot.y,
+            }}
+          >
+            <div className="bg-gray-900/95 border border-green-500/40 rounded-xl p-4 backdrop-blur-md shadow-2xl shadow-green-900/30 w-80">
+              <p className="text-green-400 font-mono text-xs mb-3">
+                {">"} What should I draw here?
+              </p>
+              <div className="flex gap-2">
+                <input
+                  ref={inputRef}
+                  type="text"
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") handleGenerate();
+                    if (e.key === "Escape") handleCancel();
+                  }}
+                  placeholder="e.g. a dragon, a castle..."
+                  className="flex-1 px-3 py-2 bg-black/60 border border-green-500/30 rounded-lg text-green-100 placeholder:text-green-700/50 focus:outline-none focus:ring-1 focus:ring-green-500/50 font-mono text-sm"
+                />
+                <button
+                  onClick={handleGenerate}
+                  disabled={!prompt.trim()}
+                  className="px-3 py-2 bg-green-600 hover:bg-green-500 disabled:bg-green-800/50 disabled:text-green-600 text-white rounded-lg font-mono text-sm font-medium transition-colors"
+                >
+                  Go
+                </button>
+                <button
+                  onClick={handleCancel}
+                  className="px-3 py-2 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg font-mono text-sm transition-colors"
+                >
+                  ✕
+                </button>
+              </div>
             </div>
           </div>
         )}
       </div>
-
-      {savedPoems.length > 0 && (
-        <div className="w-full max-w-4xl px-10 mt-8">
-          <h2 className="text-2xl font-semibold text-violet-200 mb-4">
-            Poem History
-          </h2>
-          <div className="grid gap-4 md:grid-cols-2">
-            {savedPoems.map((savedPoem) => (
-              <button
-                key={savedPoem.id}
-                onClick={() => selectPoem(savedPoem)}
-                className="text-left p-5 bg-white/5 backdrop-blur-md rounded-xl border border-violet-500/20 hover:border-fuchsia-500/40 hover:bg-white/10 transition-all cursor-pointer"
-              >
-                <div className="flex justify-between items-start mb-2">
-                  <span className="text-fuchsia-300 font-medium text-sm">
-                    {savedPoem.topic}
-                  </span>
-                  <span className="text-violet-400/50 text-xs">
-                    {new Date(savedPoem.createdAt).toLocaleDateString()}
-                  </span>
-                </div>
-                <p className="text-violet-100/80 text-sm whitespace-pre-line line-clamp-3 font-serif italic">
-                  {savedPoem.poem}
-                </p>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

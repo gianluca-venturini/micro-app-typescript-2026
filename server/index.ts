@@ -4,9 +4,9 @@ import cors from "cors";
 import { initTRPC } from "@trpc/server";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { z } from "zod";
-import { streamText } from "ai";
+import { generateText } from "ai";
 import { google } from "@ai-sdk/google";
-import { savePoem, getPoems } from "./db.js";
+import { saveArtwork, getArtworks } from "./db.js";
 
 const t = initTRPC.create();
 
@@ -14,27 +14,34 @@ const publicProcedure = t.procedure;
 const router = t.router;
 
 const appRouter = router({
-  writePoem: publicProcedure
-    .input(z.object({ topic: z.string() }))
-    .mutation(async function* ({ input }) {
-      const result = streamText({
+  generateArt: publicProcedure
+    .input(z.object({ prompt: z.string() }))
+    .mutation(async ({ input }) => {
+      const { text } = await generateText({
         model: google("gemini-2.0-flash"),
-        prompt: `Write a short, creative poem (4-6 lines) about: ${input.topic}. Only respond with the poem itself, no titles or explanations.`,
+        prompt: `You are an ASCII art generator. Create ASCII art based on the following prompt. Use only standard ASCII characters (letters, numbers, symbols, spaces). Make the art detailed and visually appealing. The art should be between 15-30 lines tall and fit within 70 characters wide. Only respond with the ASCII art itself, no explanations, no markdown code blocks, no backticks.
+
+Prompt: ${input.prompt}`,
       });
 
-      for await (const chunk of result.textStream) {
-        yield chunk;
-      }
+      return text;
     }),
 
-  savePoem: publicProcedure
-    .input(z.object({ topic: z.string(), poem: z.string() }))
+  saveArtwork: publicProcedure
+    .input(
+      z.object({
+        prompt: z.string(),
+        art: z.string(),
+        x: z.number(),
+        y: z.number(),
+      })
+    )
     .mutation(({ input }) => {
-      return savePoem(input.topic, input.poem);
+      return saveArtwork(input.prompt, input.art, input.x, input.y);
     }),
 
-  getPoems: publicProcedure.query(() => {
-    return getPoems();
+  getArtworks: publicProcedure.query(() => {
+    return getArtworks();
   }),
 });
 

@@ -2,33 +2,41 @@ import Database from "better-sqlite3";
 
 const db = new Database(":memory:");
 
-// Create poems table
 db.exec(`
-  CREATE TABLE IF NOT EXISTS poems (
+  CREATE TABLE IF NOT EXISTS artworks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    topic TEXT NOT NULL,
-    poem TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    art TEXT NOT NULL,
+    x INTEGER NOT NULL,
+    y INTEGER NOT NULL,
     createdAt TEXT NOT NULL DEFAULT (datetime('now'))
   )
 `);
 
-export interface Poem {
+export interface Artwork {
   id: number;
-  topic: string;
-  poem: string;
+  prompt: string;
+  art: string;
+  x: number;
+  y: number;
   createdAt: string;
 }
 
-export function savePoem(topic: string, poem: string): Poem {
+export function saveArtwork(
+  prompt: string,
+  art: string,
+  x: number,
+  y: number
+): Artwork {
   const stmt = db.prepare(
-    "INSERT INTO poems (topic, poem, createdAt) VALUES (?, ?, datetime('now')) RETURNING *"
+    "INSERT INTO artworks (prompt, art, x, y, createdAt) VALUES (?, ?, ?, ?, datetime('now')) RETURNING *"
   );
-  return stmt.get(topic, poem) as Poem;
+  return stmt.get(prompt, art, x, y) as Artwork;
 }
 
-export function getPoems(): Poem[] {
-  const stmt = db.prepare("SELECT * FROM poems ORDER BY createdAt DESC");
-  return stmt.all() as Poem[];
+export function getArtworks(): Artwork[] {
+  const stmt = db.prepare("SELECT * FROM artworks ORDER BY createdAt ASC");
+  return stmt.all() as Artwork[];
 }
 
 export default db;
